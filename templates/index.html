@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbofan Health Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e6ecf0;--panel:#f6f8f9;--ink:#13202a;--mute:#5a6e7c;--line:#c3cfd8;--st:#1f8a70;
+ --head:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Source Sans 3",system-ui,sans-serif}
+body[data-s=warn]{--st:#d6900f} body[data-s=bad]{--st:#c8402f}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body)}
+header{padding:20px 28px 0;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+h1{font:700 30px var(--head);margin:0;letter-spacing:.3px} .sub{color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(300px,1fr) minmax(320px,1fr);gap:20px;padding:20px 28px 28px;max-width:1200px;margin:auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+.stage{position:relative;display:flex;flex-direction:column;align-items:center}
+svg#eng{width:100%;max-width:430px;transition:filter .6s}
+body[data-s=bad] #shake{animation:shake .09s infinite}
+@keyframes shake{0%{transform:translate(0,0)}25%{transform:translate(1.6px,-1.2px)}50%{transform:translate(-1.4px,1.5px)}75%{transform:translate(1.2px,1px)}100%{transform:translate(0,0)}}
+.readout{text-align:center;margin-top:6px}
+.rul{font:700 84px/1 var(--head);color:var(--st);transition:color .5s}
+.rul small{font:500 22px var(--head);color:var(--mute);margin-left:6px}
+.badge{display:inline-block;margin-top:6px;padding:4px 14px;border-radius:99px;background:var(--st);color:#fff;font-weight:600;transition:background .5s}
+.margin{color:var(--mute);font-size:13px;margin-top:6px}
+h2{font:700 20px var(--head);margin:0 0 10px;letter-spacing:.3px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+select,button{font:600 14px var(--body);padding:7px 12px;border:1px solid var(--ink);border-radius:4px;background:#fff;color:var(--ink);cursor:pointer}
+button.main{background:var(--ink);color:#fff} button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--st);outline-offset:2px}
+.mode{margin-left:auto;font-size:13px;color:var(--mute)}
+.sl{margin:12px 0} .sl label{display:flex;justify-content:space-between;font-size:14px}
+.sl b{font-variant-numeric:tabular-nums} .sl .code{color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--st)}
+canvas{width:100%;height:210px;display:block}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+@media(prefers-reduced-motion:reduce){body[data-s=bad] #shake{animation:none}}
+</style>
+</head>
+<body data-s="ok">
+<header><h1>Turbofan Health Monitor</h1><span class="sub" id="modelinfo">Loading model…</span></header>
+<main>
+ <section class="panel stage">
+  <svg id="eng" viewBox="0 0 400 400" role="img" aria-label="Animated turbofan engine, front view">
+   <defs><radialGradient id="glow"><stop offset="55%" stop-color="var(--st)" stop-opacity="0"/><stop offset="85%" stop-color="var(--st)" stop-opacity=".35"/><stop offset="100%" stop-color="var(--st)" stop-opacity="0"/></radialGradient></defs>
+   <circle id="halo" cx="200" cy="200" r="198" fill="url(#glow)"/>
+   <g id="shake">
+    <circle cx="200" cy="200" r="178" fill="#dfe7ec" stroke="#13202a" stroke-width="9"/>
+    <circle cx="200" cy="200" r="164" fill="#0f1a22"/>
+    <g id="fan" transform="translate(200 200)"></g>
+    <circle cx="200" cy="200" r="40" fill="#c9d4db" stroke="#13202a" stroke-width="5"/>
+    <circle cx="200" cy="200" r="18" fill="var(--st)"/>
+   </g>
+  </svg>
+  <div class="readout">
+   <div class="rul"><span id="rul">--</span><small>cycles left</small></div>
+   <div class="badge" id="badge">Waiting for data</div>
+   <div class="margin" id="margin"></div>
+  </div>
+ </section>
+
+ <div style="display:grid;gap:20px;align-content:start">
+  <section class="panel">
+   <h2>Simulation</h2>
+   <div class="row">
+    <select id="eng-sel" aria-label="Engine"></select>
+    <button id="rand">Random engine</button>
+    <button id="play" class="main">Pause</button>
+    <button id="restart">Restart</button>
+    <select id="speed" aria-label="Speed"><option value="1">1x</option><option value="3" selected>3x</option><option value="8">8x</option></select>
+   </div>
+   <div class="row"><span id="cyc" class="sub"></span><span class="mode" id="mode"></span></div>
+   <div id="sliders"></div>
+   <p class="note">Move any slider to take manual control and see the model’s verdict on your values. Restart or pick an engine to return to simulation.</p>
+  </section>
+  <section class="panel">
+   <h2>Remaining useful life over the run</h2>
+   <canvas id="chart"></canvas>
+   <div class="legend"><span><i style="background:#13202a"></i>Actual</span><span><i style="background:var(--st)"></i>Model estimate</span></div>
+  </section>
+ </div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let meta,sim=null,idx=0,playing=true,manual=false,timer=null,last={s:'ok'};
+const lab={s4:'LPT outlet temp',s7:'HPC outlet pressure',s11:'HPC static pressure',s12:'Fuel flow ratio',s15:'Bypass ratio'};
+const status=r=>r>=75?['ok','Healthy']:r>=35?['warn','Degrading: schedule inspection']:['bad','Critical: ground the engine'];
+
+// ---- engine drawing & animation
+const fan=$('fan');
+for(let i=0;i<16;i++){const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+ p.setAttribute('d','M-6,-38 C12,-70 24,-120 14,-160 L-8,-160 C-2,-120 -6,-70 -12,-38 Z');
+ p.setAttribute('fill','#aebdc7');p.setAttribute('stroke','#13202a');p.setAttribute('stroke-width','1.5');
+ p.setAttribute('transform',`rotate(${i*22.5})`);fan.appendChild(p);}
+let ang=0,spd=0,t0=performance.now();
+function frame(t){const dt=(t-t0)/1000;t0=t;
+ const target={ok:7,warn:4.5,bad:2.2}[last.s];
+ spd+=(target-spd)*Math.min(1,dt*2);
+ let w=spd; if(last.s==='bad') w*=.6+.5*Math.sin(t/180)*Math.sin(t/470);  // stuttering when critical
+ ang+=w*dt*57.3;
+ fan.setAttribute('transform',`translate(200 200) rotate(${ang})`);
+ const pulse=last.s==='ok'?1:last.s==='warn'?1+.015*Math.sin(t/250):1+.03*Math.sin(t/90);
+ $('halo').setAttribute('r',198*pulse);
+ requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+
+function show(rul,s,label,margin){
+ last.s=s;document.body.dataset.s=s;
+ $('rul').textContent=rul>=meta.cap-0.5?meta.cap+'+':Math.round(rul);
+ $('badge').textContent=label;
+ $('margin').textContent=margin?`Model error is about ±${margin} cycles on unseen engines`:'';
+}
+
+// ---- sliders
+function buildSliders(){
+ $('sliders').innerHTML=meta.features.map(k=>`<div class="sl"><label for="in-${k}"><span>${lab[k]} <span class="code">${k}</span></span><b id="v-${k}"></b></label>
+ <input type="range" id="in-${k}" min="${meta.min[k]}" max="${meta.max[k]}" step="${(meta.max[k]-meta.min[k])/500}"></div>`).join('');
+ meta.features.forEach(k=>$('in-'+k).addEventListener('input',onManual));
+}
+function setSliders(vals){meta.features.forEach(k=>{$('in-'+k).value=vals[k];$('v-'+k).textContent=(+vals[k]).toFixed(2)});}
+let deb;
+function onManual(){
+ manual=true;playing=false;$('play').textContent='Resume';$('mode').textContent='Manual input';
+ const vals={};meta.features.forEach(k=>{vals[k]=+$('in-'+k).value;$('v-'+k).textContent=vals[k].toFixed(2)});
+ clearTimeout(deb);deb=setTimeout(async()=>{
+  const r=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(vals)});
+  const j=await r.json(); if(j.error)return; show(j.rul,j.status,j.label,j.margin);
+ },120);
+}
+
+// ---- simulation
+async function loadEngine(id){
+ sim=await (await fetch('/api/simulate/'+id)).json();idx=0;manual=false;playing=true;
+ $('play').textContent='Pause';$('mode').textContent='Simulating '+id;$('eng-sel').value=id;tick(true);
+}
+function tick(once){
+ if(!sim)return;
+ const n=sim.cycles.length,vals={};meta.features.forEach(k=>vals[k]=sim.sensors[k][idx]);
+ if(!manual){setSliders(vals);const p=sim.pred[idx],[s,l]=status(p);show(p,s,l,meta.rmse.toFixed(0));}
+ $('cyc').textContent=`Cycle ${sim.cycles[idx]} of ${sim.cycles[n-1]}  |  actual RUL ${sim.true[idx]}`;
+ draw();
+ if(!once&&playing&&!manual){if(idx<n-1)idx++;else{playing=false;$('play').textContent='Replay';$('mode').textContent='Engine reached end of life';}}
+}
+function loop(){clearInterval(timer);timer=setInterval(()=>{if(playing&&!manual)tick()},300/ +$('speed').value);}
+
+function draw(){
+ const c=$('chart'),dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;
+ const g=c.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+ if(!sim)return;const n=sim.cycles.length,L=34,B=20,X=i=>L+i/(n-1)*(W-L-6),Y=v=>6+(1-v/meta.cap)*(H-B-6);
+ g.fillStyle='rgba(200,64,47,.12)';g.fillRect(L,Y(35),W-L-6,Y(0)-Y(35));
+ g.fillStyle='rgba(214,144,15,.12)';g.fillRect(L,Y(75),W-L-6,Y(35)-Y(75));
+ g.fillStyle='#5a6e7c';g.font='11px sans-serif';g.strokeStyle='#c3cfd8';
+ [0,35,75,125].forEach(v=>{g.fillText(v,4,Y(v)+4);g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-6,Y(v));g.stroke()});
+ g.fillText('cycle '+sim.cycles[0],L,H-5);g.fillText(sim.cycles[n-1],W-26,H-5);
+ const line=(arr,col,w)=>{g.beginPath();g.lineWidth=w;g.strokeStyle=col;for(let i=0;i<=idx;i++)i?g.lineTo(X(i),Y(arr[i])):g.moveTo(X(i),Y(arr[i]));g.stroke()};
+ line(sim.true,'#13202a',2);line(sim.pred,getComputedStyle(document.body).getPropertyValue('--st').trim(),2.5);
+}
+
+// ---- wiring
+$('play').onclick=()=>{ if(!sim)return; if(manual){manual=false;playing=true;}else if(idx>=sim.cycles.length-1){idx=0;playing=true;}else playing=!playing;
+ $('play').textContent=playing?'Pause':'Resume';$('mode').textContent='Simulating '+sim.engine;};
+$('restart').onclick=()=>loadEngine($('eng-sel').value);
+$('eng-sel').onchange=e=>loadEngine(e.target.value);
+$('rand').onclick=()=>loadEngine(meta.engines[Math.floor(Math.random()*meta.engines.length)]);
+$('speed').onchange=loop;addEventListener('resize',draw);
+
+(async()=>{
+ meta=await (await fetch('/api/meta')).json();
+ $('modelinfo').textContent=`Trained on ${meta.n_train} engines, demo on ${meta.n_demo} unseen engines (NASA C-MAPSS)`;
+ $('eng-sel').innerHTML=meta.engines.map(e=>`<option>${e}</option>`).join('');
+ buildSliders();loop();$('rand').click();
+})();
+</script>
+</body>
+</html>
